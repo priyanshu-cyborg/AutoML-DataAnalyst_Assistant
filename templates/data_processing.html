@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Data Processing & EDA - {{ dataset['name'] }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Left Column: Transformations -->
+    <div class="col-lg-4 mb-4">
+        <div class="glass-card mb-4">
+            <h4 style="font-family: var(--font-heading);">Apply Transformations</h4>
+            <p class="text-muted small">Select a column and action to build a processing pipeline.</p>
+            
+            <form id="transform-form">
+                <div class="mb-3">
+                    <label class="form-label text-secondary">Column</label>
+                    <select id="transform-col" class="form-select bg-transparent text-dark border-secondary">
+                        <option value="" disabled selected>Select column...</option>
+                        {% for col in columns %}
+                        <option value="{{ col }}" style="background: var(--bg-secondary);">{{ col }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label text-secondary">Action</label>
+                    <select id="transform-action" class="form-select bg-transparent text-dark border-secondary">
+                        <option value="" disabled selected>Select action...</option>
+                        <option value="drop_na" style="background: var(--bg-secondary);">Drop Missing (NaN)</option>
+                        <option value="fillna_mean" style="background: var(--bg-secondary);">Fill Missing with Mean</option>
+                        <option value="fillna_median" style="background: var(--bg-secondary);">Fill Missing with Median</option>
+                        <option value="fillna_mode" style="background: var(--bg-secondary);">Fill Missing with Mode</option>
+                        <option value="label_encode" style="background: var(--bg-secondary);">Label Encoding</option>
+                        <option value="standard_scale" style="background: var(--bg-secondary);">Standard Scaler</option>
+                        <option value="minmax_scale" style="background: var(--bg-secondary);">MinMax Scaler</option>
+                    </select>
+                </div>
+                
+                <button type="button" class="btn-custom w-100" id="add-transform-btn">
+                    <i class="fa-solid fa-plus me-2"></i> Add to Pipeline
+                </button>
+            </form>
+        </div>
+
+        <div class="glass-card">
+            <h4 style="font-family: var(--font-heading);">Transformation Pipeline</h4>
+            <ul id="transform-list" class="list-group list-group-flush mb-3" style="background: transparent;">
+                <li class="list-group-item bg-transparent text-muted text-center border-0 small" id="empty-pipeline">No transformations added yet.</li>
+            </ul>
+            <button type="button" class="btn btn-success w-100 btn-custom" id="apply-pipeline-btn" style="display: none; background: linear-gradient(135deg, #00C853, #64DD17);">
+                <i class="fa-solid fa-play me-2"></i> Execute & Save
+            </button>
+        </div>
+    </div>
+
+    <!-- Right Column: EDA Views -->
+    <div class="col-lg-8 mb-4">
+        <div class="glass-card mb-4" style="min-height: 400px;">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <ul class="nav nav-tabs border-secondary" id="edaTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active bg-transparent text-primary border-0" id="stats-tab" data-bs-toggle="tab" data-bs-target="#stats" type="button" role="tab">Overview Stats</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link bg-transparent text-secondary border-0" id="missing-tab" data-bs-toggle="tab" data-bs-target="#missing" type="button" role="tab">Missing Values</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link bg-transparent text-secondary border-0" id="corr-tab" data-bs-toggle="tab" data-bs-target="#corr" type="button" role="tab">Correlation Map</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link bg-transparent text-secondary border-0" id="target-tab" data-bs-toggle="tab" data-bs-target="#target_rel" type="button" role="tab">Target Relations</button>
+                    </li>
+                </ul>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-sm btn-outline-secondary text-white">Back</a>
+            </div>
+            
+            <div class="tab-content mt-4" id="edaTabsContent">
+                <!-- Overview Stats -->
+                <div class="tab-pane fade show active table-responsive" id="stats" role="tabpanel">
+                    <table class="table table-sm table-hover" style="background: transparent; font-size: 14px;">
+                        <thead>
+                            <tr>
+                                <th>Stat \\ Column</th>
+                                {% for col, values in stats['stats'].items() %}
+                                <th style="white-space: nowrap;">{{ col }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% set first_col = stats['stats'] | first %}
+                            {% if first_col %}
+                                {% for stat_name in stats['stats'][first_col].keys() %}
+                                <tr>
+                                    <td><strong>{{ stat_name }}</strong></td>
+                                    {% for col in stats['stats'].keys() %}
+                                    <td>{{ stats['stats'][col][stat_name] }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr><td colspan="100%" class="text-center text-muted">No numeric columns available for stats.</td></tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Missing Values -->
+                <div class="tab-pane fade" id="missing" role="tabpanel">
+                    <canvas id="missingChart" style="max-height: 350px;"></canvas>
+                </div>
+
+                <!-- Correlation Map -->
+                <div class="tab-pane fade" id="corr" role="tabpanel">
+                    <div id="corrChart" style="height: 400px; width: 100%;"></div>
+                </div>
+
+                <!-- Target Relations -->
+                <div class="tab-pane fade" id="target_rel" role="tabpanel">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small">Select Target to analyze relationships with other features</label>
+                        <select class="form-select bg-transparent text-dark border-secondary" style="width: 250px;" id="target-analysis-select">
+                            <option value="">Select target...</option>
+                            {% for col in columns %}
+                            <option value="{{ col }}" style="background: var(--bg-secondary);">{{ col }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="target-loading" style="display: none;" class="text-center my-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="text-muted mt-2">Gathering data...</p>
+                    </div>
+                    <div id="target-charts-container" class="row overflow-auto" style="max-height: 450px;">
+                        <p class="text-muted text-center py-5">Please select a target column to load graphs.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const missingData = {{ stats['missing'] | tojson }};
+    const corrMap = {{ corr | tojson }};
+    const datasetId = {{ dataset['id'] }};
+</script>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script src="{{ url_for('static', filename='js/processing.js') }}"></script>
+{% endblock %}

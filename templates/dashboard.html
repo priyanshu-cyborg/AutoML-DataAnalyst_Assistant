@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Dashboard Workspace{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="glass-card stat-item">
+        <div class="stat-icon pink"><i class="fa-solid fa-database"></i></div>
+        <div class="stat-info">
+            <h3>{{ dataset_count }}</h3>
+            <p>Total Datasets</p>
+        </div>
+    </div>
+    <div class="glass-card stat-item">
+        <div class="stat-icon purple"><i class="fa-solid fa-network-wired"></i></div>
+        <div class="stat-info">
+            <h3>0</h3>
+            <p>Active Pipelines</p>
+        </div>
+    </div>
+    <div class="glass-card stat-item">
+        <div class="stat-icon"><i class="fa-solid fa-robot"></i></div>
+        <div class="stat-info">
+            <h3>{{ models_count }}</h3>
+            <p>Models Trained</p>
+        </div>
+    </div>
+</div>
+
+<div class="glass-card mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="m-0" style="font-family: var(--font-heading);">Recent Datasets</h3>
+        <a href="{{ url_for('data_upload') }}" class="btn-custom">
+            <i class="fa-solid fa-plus me-2"></i> New Dataset
+        </a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="custom-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Dataset Name</th>
+                    <th>File Name</th>
+                    <th>Upload Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ds in datasets %}
+                <tr>
+                    <td>#{{ ds['id'] }}</td>
+                    <td><strong style="color: var(--primary);">{{ ds['name'] }}</strong></td>
+                    <td>{{ ds['filename'] }}</td>
+                    <td>{{ ds['uploaded_at'] }}</td>
+                    <td><span class="badge-custom badge-success">Ready</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-secondary rounded-circle"
+                            onclick="previewDataset({{ ds['id'] }})" title="Preview Data">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                        <a href="{{ url_for('data_processing', dataset_id=ds['id']) }}"
+                            class="btn btn-sm btn-outline-info rounded-circle ms-1" title="Process & Analyze">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        </a>
+                        <a href="{{ url_for('auto_ml', dataset_id=ds['id']) }}"
+                            class="btn btn-sm btn-outline-primary rounded-circle ms-1" title="Train Model (AutoML)">
+                            <i class="fa-solid fa-robot"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No datasets uploaded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal for dataset preview -->
+<div class="modal fade" id="previewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content"
+            style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-primary);">
+            <div class="modal-header border-bottom-0 pb-0 shadow-sm">
+                <h5 class="modal-title" style="font-family: var(--font-heading); color: var(--primary);">Dataset Preview
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="d-flex justify-content-between p-3 text-muted small border-bottom"
+                    style="border-color: var(--border-color) !important;">
+                    <span id="preview-shape" class="badge-custom badge-warning text-dark"></span>
+                    <span>Showing Head (Max 50 Rows)</span>
+                </div>
+                <div class="table-responsive m-0 p-0" style="max-height: 500px; overflow-y: auto;">
+                    <table class="table table-sm table-hover m-0" id="preview-table" style="background: transparent;">
+                        <thead id="preview-head"
+                            style="position: sticky; top: 0; background: var(--bg-secondary); box-shadow: 0 1px 0 var(--border-color);">
+                        </thead>
+                        <tbody id="preview-body" style="font-size: 14px;"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

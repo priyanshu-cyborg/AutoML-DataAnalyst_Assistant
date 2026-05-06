@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Data Ingestion{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="glass-card">
+            <div class="text-center mb-4">
+                <h2 style="font-family: var(--font-heading);">Upload New Dataset</h2>
+                <p class="text-muted">Import a CSV or Excel file to begin building your ML pipeline.</p>
+            </div>
+            
+            <form id="upload-form" class="mt-4">
+                <div class="mb-4">
+                    <label class="form-label text-secondary">Dataset Name (Optional)</label>
+                    <input type="text" id="dataset_name" name="name" class="form-control bg-transparent text-dark border-secondary" placeholder="e.g. Sales Data 2026">
+                </div>
+                
+                <div class="upload-area" id="drop-area">
+                    <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+                    <h3 class="upload-text">Drag & Drop your file here</h3>
+                    <p class="upload-subtext">or click to browse from your computer</p>
+                    <input type="file" id="fileElem" name="file" accept=".csv, .xlsx" style="display:none">
+                </div>
+
+                <div id="file-info" class="mt-3 p-3 text-center" style="display: none; background: rgba(247,37,133,0.1); border-radius: 8px;">
+                    <span id="file-name" class="fw-bold text-primary"></span>
+                    <button type="button" class="btn btn-sm btn-link text-danger" id="remove-file"><i class="fa-solid fa-times"></i></button>
+                    <div class="progress mt-2" style="height: 5px; display: none;" id="upload-progress-container">
+                      <div class="progress-bar bg-primary progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;" id="upload-progress"></div>
+                    </div>
+                </div>
+
+                <div class="mt-5 text-center">
+                    <button type="submit" class="btn-custom" id="upload-btn" disabled>
+                        <i class="fa-solid fa-upload me-2"></i> Upload & Process
+                    </button>
+                    <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary ms-2 text-dark">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

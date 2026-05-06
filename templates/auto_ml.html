@@ -1,0 +1,198 @@
+{% extends 'base.html' %}
+
+{% block page_title %}AutoML Pipeline Setup - {{ dataset['name'] }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="glass-card mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h3 class="m-0" style="font-family: var(--font-heading);">Configure Model</h3>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-sm btn-outline-secondary text-white">Cancel</a>
+            </div>
+
+            <form id="automl-form">
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label text-secondary">Target Column (Prediction Goal)</label>
+                        <select id="target-col" class="form-select bg-transparent text-dark border-secondary">
+                            <option value="" disabled selected>Select target...</option>
+                            {% for col in columns %}
+                            <option value="{{ col }}" style="background: var(--bg-secondary);">{{ col }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label text-secondary">Problem Type</label>
+                        <select id="problem-type" class="form-select bg-transparent text-dark border-secondary">
+                            <option value="classification" style="background: var(--bg-secondary);">Classification (Categories)</option>
+                            <option value="regression" style="background: var(--bg-secondary);">Regression (Numerical Values)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label text-secondary">Feature Columns</label>
+                    <div class="card bg-transparent border-secondary p-3" style="max-height: 200px; overflow-y: auto;">
+                        <button type="button" class="btn btn-sm btn-link text-primary p-0 text-start mb-2" id="select-all">Select / Deselect All</button>
+                        <div class="row">
+                            {% for col in columns %}
+                            <div class="col-md-4 mb-2">
+                                <div class="form-check">
+                                    <input class="form-check-input feature-checkbox" type="checkbox" value="{{ col }}" id="feat-{{ loop.index }}" checked>
+                                    <label class="form-check-label text-dark" for="feat-{{ loop.index }}">
+                                        {{ col }}
+                                    </label>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label text-secondary">Select Models to Train</label>
+                    <div class="d-flex flex-wrap gap-2" id="models-list">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+
+                <div class="card bg-transparent border-secondary p-3 mb-4 d-flex flex-row align-items-center justify-content-between">
+                    <div>
+                        <h6 class="mb-1 text-primary"><i class="fa-solid fa-wand-magic-sparkles me-2"></i>Hyperparameter Tuning</h6>
+                        <small class="text-muted">Use Optuna to automatically search for the best model parameters.</small>
+                    </div>
+                    <div class="form-check form-switch fs-4 border-0 m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="use-optuna">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-custom w-100 fs-5 p-3" id="train-btn">
+                    <i class="fa-solid fa-play me-2"></i> Start AutoML Training
+                </button>
+            </form>
+
+            <div id="loading-area" class="mt-4 text-center" style="display: none;">
+                <div class="spinner-grow text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <h4 class="text-dark" id="status-text">Training Models...</h4>
+                <p class="text-muted">This may take a few minutes depending on the dataset size and Optuna tuning.</p>
+            </div>
+            
+            <div id="result-area" class="mt-4 text-center" style="display: none;">
+                <h3 class="text-success"><i class="fa-solid fa-trophy me-2"></i>Training Complete!</h3>
+                <p class="text-dark mt-3 fs-5">Best Model: <strong id="best-model-name" class="text-primary"></strong></p>
+                <div class="card bg-transparent border-secondary p-3 mt-3 mx-auto" style="max-width: 400px; text-align: left;" id="metrics-card">
+                    <!-- Metrics go here -->
+                </div>
+                <a href="{{ url_for('dashboard') }}" class="btn-custom mt-4 d-inline-block">Go to Deployment Dashboard</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const datasetId = {{ dataset['id'] }};
+    const pTypeSelect = document.getElementById('problem-type');
+    const modelsList = document.getElementById('models-list');
+    
+    const classModels = ['Logistic Regression', 'Random Forest', 'Decision Tree', 'SVM', 'KNN'];
+    const regModels = ['Linear/Ridge Regression', 'Random Forest', 'Decision Tree', 'SVM', 'KNN'];
+
+    function renderModels() {
+        const type = pTypeSelect.value;
+        const models = type === 'classification' ? classModels : regModels;
+        modelsList.innerHTML = '';
+        
+        models.forEach((m, idx) => {
+            const wrap = document.createElement('div');
+            wrap.className = 'form-check form-check-inline border border-secondary rounded px-3 py-2 me-0';
+            wrap.style.background = 'rgba(255,255,255,0.02)';
+            
+            wrap.innerHTML = `
+                <input class="form-check-input" type="checkbox" id="mdl-${idx}" value="${m}" checked style="margin-top: 5px;">
+                <label class="form-check-label ms-1 text-dark" for="mdl-${idx}">${m}</label>
+            `;
+            modelsList.appendChild(wrap);
+        });
+    }
+
+    pTypeSelect.addEventListener('change', renderModels);
+    renderModels();
+
+    let allChecked = true;
+    document.getElementById('select-all').addEventListener('click', () => {
+        allChecked = !allChecked;
+        document.querySelectorAll('.feature-checkbox').forEach(cb => cb.checked = allChecked);
+    });
+
+    document.getElementById('automl-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        
+        const target = document.getElementById('target-col').value;
+        if(!target) {
+            alert('Please select a target column.');
+            return;
+        }
+
+        const features = Array.from(document.querySelectorAll('.feature-checkbox:checked')).map(cb => cb.value);
+        if(features.includes(target)) {
+            features.splice(features.indexOf(target), 1);
+        }
+        if(features.length === 0) {
+            alert('Please select at least one valid feature column (not the target).');
+            return;
+        }
+
+        const models = Array.from(modelsList.querySelectorAll('input:checked')).map(cb => cb.value);
+        if(models.length === 0) {
+            alert('Please select at least one model to train.');
+            return;
+        }
+
+        const pType = pTypeSelect.value;
+        const useOptuna = document.getElementById('use-optuna').checked;
+
+        // UI Transition
+        document.getElementById('automl-form').style.display = 'none';
+        document.getElementById('loading-area').style.display = 'block';
+
+        fetch(`/dataset/${datasetId}/automl`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                target: target,
+                features: features,
+                problem_type: pType,
+                models: models,
+                use_optuna: useOptuna
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('loading-area').style.display = 'none';
+            if(data.success) {
+                document.getElementById('result-area').style.display = 'block';
+                document.getElementById('best-model-name').textContent = data.best_model;
+                
+                const mCard = document.getElementById('metrics-card');
+                let html = '';
+                for(let [m, v] of Object.entries(data.details)) {
+                    html += `<p class="mb-1 d-flex justify-content-between"><span class="text-secondary text-uppercase">${m}</span> <strong class="text-dark">${v}</strong></p>`;
+                }
+                mCard.innerHTML = html;
+            } else {
+                alert("Training Failed: " + data.error);
+                document.getElementById('automl-form').style.display = 'block';
+            }
+        })
+        .catch(err => {
+            alert("Network error.");
+            document.getElementById('loading-area').style.display = 'none';
+            document.getElementById('automl-form').style.display = 'block';
+        });
+    });
+
+</script>
+{% endblock %}

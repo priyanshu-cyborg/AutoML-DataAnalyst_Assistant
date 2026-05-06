@@ -1,0 +1,252 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Deployment & Models{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="glass-card mb-4">
+            <h3 class="mb-4" style="font-family: var(--font-heading);">Deployed Models Registry</h3>
+
+            <div class="table-responsive">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th>Model ID</th>
+                            <th>Source Dataset</th>
+                            <th>Algorithm</th>
+                            <th>Problem Type</th>
+                            <th>Target Column</th>
+                            <th>Performance</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in models %}
+                        <tr>
+                            <td>#{{ m['id'] }}</td>
+                            <td><strong style="color: var(--primary);">{{ m['dataset_name'] }}</strong></td>
+                            <td><span class="badge-custom badge-success"
+                                    style="background: rgba(114, 9, 183, 0.2); border-color: var(--secondary); color: var(--accent);">{{
+                                    m['best_model_name'] }}</span></td>
+                            <td class="text-capitalize">{{ m['problem_type'] }}</td>
+                            <td>{{ m['target_column'] }}</td>
+                            <td>
+                                {% if m['problem_type'] == 'classification' %}
+                                <span class="badge-custom badge-success">Accuracy: {{ (m['metrics'].get(m['best_model_name'], {}).get('accuracy', 0) * 100) | round(2) }}%</span>
+                                {% else %}
+                                <span class="badge-custom badge-info">Accuracy (R²): {{ (m['metrics'].get(m['best_model_name'], {}).get('r2', 0) * 100) | round(2) }}%</span>
+                                <br><small class="text-muted mt-1 d-inline-block">RMSE: {{ m['metrics'].get(m['best_model_name'], {}).get('rmse', 'N/A') }}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-info rounded"
+                                    onclick="showApiSnippet({{ m['id'] }})" title="View API Details">
+                                    <i class="fa-solid fa-code"></i> API
+                                </button>
+                                <a href="/models/{{ m['model_filename'] }}" download
+                                    class="btn btn-sm btn-outline-success rounded ms-1" title="Download .joblib File">
+                                    <i class="fa-solid fa-download"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">No models trained yet. Go back to
+                                Dashboard to initialize AutoML.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="glass-card mb-4" id="test-model-section">
+            <h3 class="mb-4" style="font-family: var(--font-heading); color: var(--primary);">Test Deployed Models</h3>
+            <p class="text-muted">Select a model to enter feature values and get a real-time prediction.</p>
+            
+            <div class="mb-4">
+                <label class="form-label text-secondary">Select Model</label>
+                <select class="form-select bg-dark text-light border-secondary" id="test-model-select" onchange="loadModelTestForm()">
+                    <option value="" disabled selected>-- Choose a model to test --</option>
+                    {% for m in models %}
+                    <option value="{{ m['id'] }}">Model #{{ m['id'] }} - {{ m['best_model_name'] }} ({{ m['dataset_name'] }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <!-- Dynamic Form Container -->
+            <div id="dynamic-form-container" style="display: none;">
+                <h5 class="text-primary mb-3">Input Features</h5>
+                <form id="test-prediction-form" onsubmit="submitPrediction(event)">
+                    <div class="row" id="features-inputs">
+                        <!-- Inputs will be injected here via JS -->
+                    </div>
+                    <div class="mt-4 pt-2 text-end">
+                        <button type="submit" class="btn btn-primary px-4" id="predict-btn" style="border-radius: 8px;">
+                            <i class="fa-solid fa-bolt me-2"></i> Predict
+                        </button>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- Result Container -->
+            <div id="prediction-result-container" class="mt-4" style="display: none;">
+                <div class="alert alert-success d-flex align-items-center mb-0" role="alert" id="prediction-result" style="font-size: 1.1rem; border-radius: 8px;">
+                    <!-- Result will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal for API code snippets -->
+<div class="modal fade" id="apiModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content"
+            style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-primary);">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title" style="font-family: var(--font-heading); color: var(--primary);"><i
+                        class="fa-solid fa-code me-2"></i> REST API Predictor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-4">Send a POST request to this endpoint with a JSON payload containing the
+                    required feature columns.</p>
+
+                <h6 class="text-secondary">Endpoint URL</h6>
+                <div class="p-3 rounded mb-4"
+                    style="background: rgba(0,0,0,0.05); border: 1px solid var(--border-color);">
+                    <code class="text-primary" id="endpoint-url">http://localhost:5000/predict/{model_id}</code>
+                </div>
+
+                <h6 class="text-secondary mt-3">cURL Request Example</h6>
+                <div class="p-3 rounded" style="background: rgba(0,0,0,0.05); border: 1px solid var(--border-color);">
+                    <pre style="margin:0; color: #495057;"><code>curl -X POST <span id="curl-url">http://localhost:5000/predict/{model_id}</span> \
+-H "Content-Type: application/json" \
+-d '{
+    "features": [
+        {
+            "Feature1": 25.5,
+            "Feature2": "Category A",
+            "Feature3": 0
+        }
+    ]
+}'</code></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function showApiSnippet(modelId) {
+        const url = window.location.origin + '/predict/' + modelId;
+        document.getElementById('endpoint-url').textContent = url;
+        document.getElementById('curl-url').textContent = url;
+        new bootstrap.Modal(document.getElementById('apiModal')).show();
+    }
+
+    async function loadModelTestForm() {
+        const modelId = document.getElementById('test-model-select').value;
+        if (!modelId) return;
+        
+        const container = document.getElementById('dynamic-form-container');
+        const inputsDiv = document.getElementById('features-inputs');
+        const resultContainer = document.getElementById('prediction-result-container');
+        
+        container.style.display = 'none';
+        resultContainer.style.display = 'none';
+        inputsDiv.innerHTML = '<div class="col-12 py-4 text-center"><div class="spinner-border text-primary" role="status"></div><div class="mt-2 text-muted">Analyzing dataset features...</div></div>';
+        container.style.display = 'block';
+        
+        try {
+            const response = await fetch(`/model/${modelId}/test_details`);
+            const data = await response.json();
+            
+            if (!data.success) {
+                inputsDiv.innerHTML = `<div class="col-12"><div class="alert alert-danger">${data.error}</div></div>`;
+                return;
+            }
+            
+            inputsDiv.innerHTML = '';
+            data.features.forEach(feat => {
+                const colDiv = document.createElement('div');
+                colDiv.className = 'col-md-6 col-lg-4 mb-3';
+                
+                let inputHtml = `<label class="form-label text-secondary small fw-bold">${feat.name}</label>`;
+                
+                if (feat.type === 'categorical') {
+                    inputHtml += `<select class="form-select bg-dark text-light border-secondary feature-input" name="${feat.name}" required>`;
+                    inputHtml += `<option value="" disabled selected>Select value</option>`;
+                    feat.values.forEach(val => {
+                        inputHtml += `<option value="${val}">${val}</option>`;
+                    });
+                    inputHtml += `</select>`;
+                } else {
+                    inputHtml += `<input type="number" step="any" class="form-control bg-dark text-light border-secondary feature-input" name="${feat.name}" required placeholder="Min: ${feat.min}, Max: ${feat.max}">`;
+                }
+                
+                colDiv.innerHTML = inputHtml;
+                inputsDiv.appendChild(colDiv);
+            });
+            
+        } catch (err) {
+            inputsDiv.innerHTML = `<div class="col-12"><div class="alert alert-danger">Network Error: ${err.message}</div></div>`;
+        }
+    }
+
+    async function submitPrediction(e) {
+        e.preventDefault();
+        const modelId = document.getElementById('test-model-select').value;
+        const btn = document.getElementById('predict-btn');
+        const resultContainer = document.getElementById('prediction-result-container');
+        const resultDiv = document.getElementById('prediction-result');
+        
+        const featureInputs = document.querySelectorAll('.feature-input');
+        const featureData = {};
+        featureInputs.forEach(input => {
+            featureData[input.name] = input.type === 'number' ? parseFloat(input.value) : input.value;
+        });
+        
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i> Processing...';
+        
+        try {
+            const response = await fetch(`/predict/${modelId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ features: [featureData] })
+            });
+            
+            const data = await response.json();
+            
+            resultContainer.style.display = 'block';
+            if (data.success) {
+                resultDiv.className = 'alert alert-success d-flex align-items-center mb-0';
+                
+                let predValue = data.predictions[0];
+                if (typeof predValue === 'number' && !Number.isInteger(predValue)) {
+                    predValue = predValue.toFixed(4); // limit decimal places for regression
+                }
+                
+                resultDiv.innerHTML = `<i class="fa-solid fa-check-circle fs-3 me-3"></i><div><strong class="d-block text-uppercase small" style="letter-spacing:1px; opacity:0.8;">Prediction Result</strong><span class="fs-4 fw-bold">${predValue}</span></div>`;
+            } else {
+                resultDiv.className = 'alert alert-danger d-flex align-items-center mb-0';
+                resultDiv.innerHTML = `<i class="fa-solid fa-triangle-exclamation fs-3 me-3"></i><div><strong class="d-block">Error</strong><span>${data.error}</span></div>`;
+            }
+        } catch (err) {
+            resultContainer.style.display = 'block';
+            resultDiv.className = 'alert alert-danger d-flex align-items-center mb-0';
+            resultDiv.innerHTML = `<i class="fa-solid fa-triangle-exclamation fs-3 me-3"></i><div><strong class="d-block">Error</strong><span>${err.message}</span></div>`;
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-bolt me-2"></i> Predict';
+        }
+    }
+</script>
+{% endblock %}
